@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { headers } from "next/headers";
-import { isObjectIdOrHexString } from "mongoose";
-
-import { auth } from "@/lib/auth"
+import { auth } from "@/lib/auth";
 import { connectDB } from "@/lib/mongodb";
+import {
+    objectIdSchema,
+    updateKnowledgeBaseSchema,
+} from "@/lib/validations/knowledge-base";
 import KnowledgeBase from "@/models/knowledge-base.model";
+import { isObjectIdOrHexString } from "mongoose";
 
 interface RouteContext {
     params: Promise<{ id: string }>;
@@ -28,53 +31,31 @@ export async function PATCH(
 
         const { id } = await params;
 
-        if (!isObjectIdOrHexString(id)) {
+        const idParsed = objectIdSchema.safeParse(id);
+        if (!idParsed.success) {
             return NextResponse.json(
-                { success: false, message: "Invalid Knowledge Base ID" },
+                {
+                    success: false,
+                    message: idParsed.error.issues[0]?.message || "Invalid Knowledge Base ID",
+                },
                 { status: 400 }
             );
         }
 
         const body = await request.json();
+        const parsed = updateKnowledgeBaseSchema.safeParse(body);
 
-        const updates: {
-            name?: string;
-            description?: string;
-        } = {};
-
-        if (body.name !== undefined) {
-            if (typeof body.name !== "string" || !body.name.trim()) {
-                return NextResponse.json(
-                    { success: false, message: "Invalid name" },
-                    { status: 400 }
-                );
-            }
-
-            if (body.name.trim().length > 100) {
-                return NextResponse.json(
-                    { success: false, message: "Name cannot exceed 100 characters" },
-                    { status: 400 }
-                );
-            }
-            updates.name = body.name.trim();
+        if (!parsed.success) {
+            return NextResponse.json(
+                {
+                    success: false,
+                    message: parsed.error.issues[0]?.message || "Invalid input",
+                },
+                { status: 400 }
+            );
         }
 
-        if (body.description !== undefined) {
-            if (typeof body.description !== "string" || !body.description.trim()) {
-                return NextResponse.json(
-                    { success: false, message: "Invalid description" },
-                    { status: 400 }
-                );
-            }
-
-            if (body.description.trim().length > 500) {
-                return NextResponse.json(
-                    { success: false, message: "Description cannot exceed 100 characters" },
-                    { status: 400 }
-                );
-            }
-            updates.description = body.description.trim();
-        }
+        const updates = parsed.data;
 
         await connectDB();
 

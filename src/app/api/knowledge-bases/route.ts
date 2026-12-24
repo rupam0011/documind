@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 
 import { auth } from "@/lib/auth";
 import { connectDB } from "@/lib/mongodb";
+import { createKnowledgeBaseSchema } from "@/lib/validations/knowledge-base";
 import KnowledgeBase from "@/models/knowledge-base.model";
 
 
@@ -20,29 +21,25 @@ export async function POST(request: NextRequest) {
         }
 
         const body = await request.json();
-        const { name, description } = body;
+        const parsed = createKnowledgeBaseSchema.safeParse(body);
 
-        if (typeof name !== "string" || !name.trim()) {
+        if (!parsed.success) {
             return NextResponse.json(
-                { success: false, message: "Knowledge base name is required" },
+                {
+                    success: false,
+                    message: parsed.error.issues[0]?.message || "Invalid input",
+                },
                 { status: 400 }
             );
         }
-        if(
-            description !== undefined &&
-            typeof description !== "string"
-        ) {
-            return NextResponse.json(
-                {success: false, message: "Invalid description"},
-                {status: 400}
-            );
-        }
+
+        const { name, description } = parsed.data;
 
         await connectDB();
 
         const knowledgeBase = await KnowledgeBase.create({
-            name: name.trim(),
-            description: description?.trim() || "",
+            name,
+            description,
             ownerId: session.user.id,
         });
 
